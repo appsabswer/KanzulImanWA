@@ -17,7 +17,7 @@ if ('serviceWorker' in navigator) {
   });
 }
 
-// Global State
+// Global State (v2.1.1 DB v15 Parity)
 const State = {
   suras: [],
   paras: [],
@@ -25,8 +25,15 @@ const State = {
   sajdahs: [],
   roots: [],
   about: [],
+  onlineTafsirs: [],
+  mushafPages: null,
+  dailyAyah: null,
+  activePaneView: 'home', // 'home' | 'reader' | 'mushaf' | 'khatam' | 'bookmarks' | 'guide_*'
+  revealedHifzSet: new Set(),
+  detailsExpandedRootIds: new Set(),
+  searchScope: 'ALL', // 'ALL' | 'AYAT' | 'SURAH' | 'ROOT'
   currentSurah: null,
-  activeSidebarTab: 'surah', // 'surah' | 'para' | 'manzil' | 'sajdah' | 'root' | 'about'
+  activeSidebarTab: 'surah',
   viewMode: 'reader', // 'reader' | 'mushaf'
   activeLang: localStorage.getItem('ki_lang') || 'bn', // 'bn' | 'ur' | 'en' | 'hi'
   tajweedEnabled: localStorage.getItem('ki_tajweed') === 'true',
@@ -34,16 +41,24 @@ const State = {
   playingSura: 0,
   playingAya: 0,
   isPlaying: false,
+  repeatTarget: 1,
+  repeatCounter: 0,
+  playbackSpeed: parseFloat(localStorage.getItem('ki_audio_speed') || '1') || 1,
+  selectedReciter: localStorage.getItem('ki_reciter') || 'Abdul_Basit_Murattal_192kbps',
   settings: {
     theme: localStorage.getItem('ki_theme') || 'dark',
-    arabicSize: parseInt(localStorage.getItem('ki_ar_size') || '28'),
-    transSize: parseInt(localStorage.getItem('ki_tr_size') || '16'),
-    tafsirSize: parseInt(localStorage.getItem('ki_tf_size') || '15'),
+    arabicFont: localStorage.getItem('ki_ar_font') || 'AlQalamQuran',
+    mushafLayout: localStorage.getItem('ki_mushaf_layout') || '15line',
+    mushafPaper: localStorage.getItem('ki_mushaf_paper') || 'cream',
+    hifzMode: localStorage.getItem('ki_hifz_mode') === 'true',
+    arabicSize: parseInt(localStorage.getItem('ki_ar_size') || '28', 10),
+    transSize: parseInt(localStorage.getItem('ki_tr_size') || '16', 10),
+    tafsirSize: parseInt(localStorage.getItem('ki_tf_size') || '15', 10),
     showTranslit: localStorage.getItem('ki_show_translit') !== 'false',
     showBn: localStorage.getItem('ki_show_bn') !== 'false',
     showUr: localStorage.getItem('ki_show_ur') !== 'false',
     showEn: localStorage.getItem('ki_show_en') === 'true',
-    showHi: localStorage.getItem('ki_show_hi') !== 'false',
+    showHi: localStorage.getItem('ki_show_hi') !== 'false'
   }
 };
 
@@ -65,7 +80,12 @@ const I18N = {
     tabPara: 'পারা (৩০)',
     tabManzil: 'মঞ্জিল (৭)',
     tabSajdah: 'সিজদাহ্ (১৪)',
-    tabRoot: 'শব্দমূল (১,৬৬২)',
+    tabRoot: 'কুরআনিক শব্দকোষ (১,৬৬২)',
+    tabBookmarks: 'বুকমার্ক ও নোট',
+    tabOnline: 'অনলাইন তাফসীর (১৪)',
+    pronunciation: 'উচ্চারণ',
+    transTranslation: 'অনুবাদ',
+    backTooltip: 'তালিকায় ফিরুন',
     tabAbout: 'পরিচিতি',
     searchPlaceholder: 'দ্রুত খুঁজুন (নাম বা নম্বর)...',
     searchRootsPlaceholder: 'শব্দমূল বা অর্থ খুঁজুন...',
@@ -123,14 +143,58 @@ const I18N = {
     chkHiLabel: 'হিন্দী কানযুল ঈমান (মুফতী মুহাম্মদ খান ক্বাদেরী)',
     chkEnLabel: 'ইংরেজি অনুবাদ (সংকলন: মুহাম্মদ নুরুল আবছার)',
     chkDrawerTajweedLabel: 'তাজবীদ কালার হাইলাইটার (Tajweed Colors)',
-    drawerFooterText: 'কানযুল ঈমান কুরআন ও তাফসীর v2.0.0<br>ওয়েব, উইন্ডোজ ও এন্ড্রয়েড — ৩টি সংস্করণেই উন্মুক্ত<br>© 2026 Mohammad Norul Abswer',
-    pronunciation: 'উচ্চারণ',
-    transTranslation: 'অনুবাদ',
-    backTooltip: 'তালিকায় ফিরুন',
     occurrences: 'বার ব্যবহৃত',
     derivatives: 'কুরআনিক রূপ',
     meaning: 'অর্থ',
-    rootDetails: 'শব্দমূল বিশদ বিবরণ'
+    rootDetails: 'শব্দমূল বিশদ বিবরণ',
+    dailyAyahTitle: 'আজকের আয়াত',
+    shuffleAyah: 'নতুন র‍্যান্ডম আয়াত দেখুন',
+    shuffleAyahShort: 'র‍্যান্ডম',
+    cardLabel: 'কার্ড',
+    readInSurah: 'সূরায় পড়ুন',
+    continueLastRead: 'সর্বশেষ পাঠ থেকে চালিয়ে যান',
+    pageLabel: 'পৃষ্ঠা',
+    khatamTitle: 'খতমে কুরআন ট্র্যাকার',
+    streakLabel: 'স্ট্রিক',
+    dailyTargetLabel: 'দৈনিক লক্ষ্য',
+    resetLabel: 'রিসেট',
+    paraWord: 'পারা',
+    bookmarksNotesTitle: 'বুকমার্ক ও ব্যক্তিগত নোট',
+    savedLabel: 'টি সংরক্ষিত',
+    noBookmarksMsg: 'এখনো কোনো বুকমার্ক বা নোট সংরক্ষিত হয়নি। যেকোনো আয়াতে বুকমার্ক আইকন চাপুন।',
+    noteLabel: 'নোট',
+    noteSavedMsg: 'বুকমার্ক ও নোট সংরক্ষিত হয়েছে!',
+    waqfTajweedTitle: 'ওয়াকফ, তাজবীদ ও আদব',
+    onlineTafsirsTitle: 'অনলাইন তাফসীর লাইব্রেরি',
+    onlineTafsirCorsNote: 'নিচে যাচাইকৃত ১৪টি ক্লাসিক তাফসীর ডাটাবেস (.db) দেওয়া আছে। ব্রাউজার CORS সীমাবদ্ধতার কারণে ওয়েব থেকে সরাসরি ডাউনলোড বা Windows / Android অ্যাপে ইন-অ্যাপ পড়তে পারবেন।',
+    researchArticlesTitle: 'গবেষণা প্রবন্ধ ও পরিচিতি',
+    globalSearchLabel: 'গ্লোবাল সার্চ',
+    tileMushafSub: '১৫/১৬-লাইন, মদিনা ও হিফজ মোড',
+    tileRootsSub: '১,৬৬২টি মূলশব্দ ও ব্যুৎপত্তি',
+    tileKhatamSub: '৩০ পারা প্রগ্রেস ও খতম দুআ',
+    tileSajdahSub: '১৪টি সিজদাহ ও হানাফী হুকুম',
+    tileWaqfSub: 'ওয়াকফ চিহ্ন, তাজবীদ ও আদব',
+    tileOnlineSub: '১৪টি ক্লাসিক তাফসীর ডাটাবেস',
+    tileAboutSub: 'অনুবাদক, মুফাসসির ও তথ্যসূত্র',
+    heroAttribution: 'ইমাম আহমদ রেজা খান (রহ.) • খাযাইনুল ইরফান • ৪ ভাষা',
+    layout_15line: '১৫-লাইন',
+    layout_16line: '১৬-লাইন হাফেযী',
+    layout_madinah: 'মদিনা',
+    layout_flowing: 'ধারাবাহিক সূরা',
+    paper_cream: 'ক্রিম',
+    paper_sepia: 'সেপিয়া',
+    paper_dark: 'নাইট',
+    hifzModeLabel: 'হিফজ মোড',
+    readerModeLabel: 'রিডার',
+    prevLabel: 'পূর্বের',
+    nextLabel: 'পরের',
+    searchingVersesMsg: 'মিলিত আয়াত খোঁজা হচ্ছে...',
+    noRootMatchMsg: 'সরাসরি মিলিত আয়াত পাওয়া যায়নি।',
+    showLexicalNote: 'ইংরেজি বিস্তারিত নোট (Lane\'s Lexicon) ▼',
+    hideLexicalNote: 'ইংরেজি বিস্তারিত নোট লুকান ▲',
+    viewMatchingVerses: 'মিলিত আয়াত দেখুন',
+    bismillahTafsirTitle: 'বিসমিল্লাহ শরীফের তাফসীর',
+    drawerFooterText: 'কানযুল ঈমান কুরআন ও তাফসীর v2.1.1 (DB v15)<br>ওয়েব, উইন্ডোজ ও এন্ড্রয়েড — ৩টি সংস্করণেই উন্মুক্ত<br>© 2026 Mohammad Norul Abswer'
   },
   ur: {
     appTitle: 'کنز الایمان',
@@ -139,7 +203,9 @@ const I18N = {
     tabPara: 'پارے (۳۰)',
     tabManzil: 'منزلیں (۷)',
     tabSajdah: 'سجدے (۱۴)',
-    tabRoot: 'الفاظ و مفردات (۱،۶۶۲)',
+    tabRoot: 'قرآنی لغت و مفردات (۱،۶۶۲)',
+    tabBookmarks: 'بک مارکس اور نوٹس',
+    tabOnline: 'آن لائن تفاسیر (۱۴)',
     tabAbout: 'تعارف و مقالات',
     searchPlaceholder: 'تلاش کریں (نام یا نمبر)...',
     searchRootsPlaceholder: 'مادہ یا معنی تلاش کریں...',
@@ -197,14 +263,61 @@ const I18N = {
     chkHiLabel: 'ہندی کنز الایمان (مفتی محمد خان قادری)',
     chkEnLabel: 'انگریزی ترجمہ (محمد نور الابصار)',
     chkDrawerTajweedLabel: 'تجوید کلر ہائی لائٹر (Tajweed Colors)',
-    drawerFooterText: 'کنز الایمان قرآن و تفسیر v2.0.0<br>ویب، ونڈوز اور اینڈرائیڈ — تینوں پلیٹ فارمز پر دستیاب<br>© 2026 Mohammad Norul Abswer',
+    drawerFooterText: 'کنز الایمان قرآن و تفسیر v2.1.1 (DB v15)<br>ویب، ونڈوز اور اینڈرائیڈ — تینوں پلیٹ فارمز پر دستیاب<br>© 2026 Mohammad Norul Abswer',
     pronunciation: 'تلفظ',
     transTranslation: 'ترجمہ',
     backTooltip: 'واپس فہرست میں جائیں',
     occurrences: 'بار استعمال ہوا',
     derivatives: 'قرآنی مشتقات',
     meaning: 'معنی',
-    rootDetails: 'قرآنی مادہ کی تفصیل'
+    rootDetails: 'قرآنی مادہ کی تفصیل',
+    dailyAyahTitle: 'آج کی آیت',
+    shuffleAyah: 'نئی آیت دکھائیں',
+    shuffleAyahShort: 'تبدیل',
+    cardLabel: 'کارڈ',
+    readInSurah: 'سورت میں پڑھیں',
+    continueLastRead: 'آخری مطالعہ جاری رکھیں',
+    pageLabel: 'صفحہ',
+    khatamTitle: 'ختمِ قرآن ٹریکر',
+    streakLabel: 'تسلسل',
+    dailyTargetLabel: 'روزانہ ہدف',
+    resetLabel: 'ری سیٹ',
+    paraWord: 'پارہ',
+    bookmarksNotesTitle: 'بک مارکس اور ذاتی نوٹس',
+    savedLabel: 'محفوظ شدہ',
+    noBookmarksMsg: 'ابھی کوئی بک مارک یا نوٹ محفوظ نہیں ہے۔',
+    noteLabel: 'نوٹ',
+    noteSavedMsg: 'بک مارک اور نوٹ محفوظ ہو گیا!',
+    waqfTajweedTitle: 'رموزِ اوقاف، تجوید و آداب',
+    onlineTafsirsTitle: 'آن لائن تفاسیر لائبریری',
+    onlineTafsirCorsNote: 'مستند ۱۴ کلاسک تفاسیر (.db) ڈاؤن لوڈ یا ونڈوز/اینڈرائیڈ ایپ میں پڑھنے کے لیے دستیاب ہیں۔',
+    researchArticlesTitle: 'مقالات اور تعارف',
+    globalSearchLabel: 'مکمل تلاش',
+    tileMushafSub: '۱۵/۱۶ لائن، مدینہ مصحف و حفظ',
+    tileRootsSub: '۱،۶۶۲ قرآنی مادے اور مشتقات',
+    tileKhatamSub: '۳۰ پارے اور دعا ختم القرآن',
+    tileSajdahSub: '۱۴ آیاتِ سجدہ اور فقہی احکام',
+    tileWaqfSub: 'رموزِ اوقاف، تجوید و آداب',
+    tileOnlineSub: '۱۴ مستند تفاسیر ڈیٹابیس',
+    tileAboutSub: 'مترجم، مفسر اور مآخذ',
+    heroAttribution: 'اعلیٰ حضرت امام احمد رضا خان • تفسیر خزائن العرفان • ۴ زبانیں',
+    layout_15line: '۱۵ لائن',
+    layout_16line: '۱۶ لائن حافظی',
+    layout_madinah: 'مدینہ مصحف',
+    layout_flowing: 'مسلسل سورت',
+    paper_cream: 'کریم',
+    paper_sepia: 'سیپیا',
+    paper_dark: 'رات',
+    hifzModeLabel: 'حفظ موڈ',
+    readerModeLabel: 'ترجمہ ریڈر',
+    prevLabel: 'پچھلا',
+    nextLabel: 'اگلا',
+    searchingVersesMsg: 'متعلقہ آیات تلاش کی جا رہی ہیں...',
+    noRootMatchMsg: 'کوئی براہِ راست آیت نہیں ملی۔',
+    showLexicalNote: 'انگریزی تفصیلی لغت دیکھیں ▼',
+    hideLexicalNote: 'انگریزی لغت چھپائیں ▲',
+    viewMatchingVerses: 'متعلقہ آیات دیکھیں',
+    bismillahTafsirTitle: 'تفسیر بسم اللہ شریف'
   },
   en: {
     appTitle: 'Kanzul Iman',
@@ -213,7 +326,9 @@ const I18N = {
     tabPara: 'Paras (30)',
     tabManzil: 'Manzils (7)',
     tabSajdah: 'Sajdahs (14)',
-    tabRoot: 'Roots (1,662)',
+    tabRoot: 'Quranic Lexicon (1,662)',
+    tabBookmarks: 'Bookmarks & Notes',
+    tabOnline: 'Online Tafsirs (14)',
     tabAbout: 'About & Articles',
     searchPlaceholder: 'Quick search (name or number)...',
     searchRootsPlaceholder: 'Search root or meaning...',
@@ -271,14 +386,61 @@ const I18N = {
     chkHiLabel: 'Hindi Kanzul Iman (Mufti Muhammad Khan)',
     chkEnLabel: 'English Translation (Mohammad Norul Abswer)',
     chkDrawerTajweedLabel: 'Tajweed Color Highlighter',
-    drawerFooterText: 'Kanzul Iman Quran & Tafsir v2.0.0<br>Web, Windows & Android — Available on 3 Platforms<br>© 2026 Mohammad Norul Abswer',
+    drawerFooterText: 'Kanzul Iman Quran & Tafsir v2.1.1 (DB v15)<br>Web, Windows & Android — Available on 3 Platforms<br>© 2026 Mohammad Norul Abswer',
     pronunciation: 'Pronunciation',
     transTranslation: 'Translation',
     backTooltip: 'Back to list',
     occurrences: 'times used',
     derivatives: 'Quranic Derivatives',
     meaning: 'Meaning',
-    rootDetails: 'Quranic Root Details'
+    rootDetails: 'Quranic Root Details',
+    dailyAyahTitle: 'Ayah of the Day',
+    shuffleAyah: 'Show another random Ayah',
+    shuffleAyahShort: 'Shuffle',
+    cardLabel: 'Card',
+    readInSurah: 'Read in Surah',
+    continueLastRead: 'Continue Last Read',
+    pageLabel: 'Page',
+    khatamTitle: 'Khatam-ul-Quran Tracker',
+    streakLabel: 'Streak',
+    dailyTargetLabel: 'Daily Target',
+    resetLabel: 'Reset',
+    paraWord: 'Juz',
+    bookmarksNotesTitle: 'Bookmarks & Study Notes',
+    savedLabel: 'saved',
+    noBookmarksMsg: 'No bookmarks or study notes yet. Tap the bookmark button on any verse.',
+    noteLabel: 'Note',
+    noteSavedMsg: 'Bookmark & study note saved!',
+    waqfTajweedTitle: 'Waqf, Tajweed & Adab',
+    onlineTafsirsTitle: 'Online Tafsir Library',
+    onlineTafsirCorsNote: '14 verified classic commentary databases (.db). Download files directly or open inside Android / Windows apps (browser CORS restricts live fetch from release CDN).',
+    researchArticlesTitle: 'Research & Articles',
+    globalSearchLabel: 'Global Search',
+    tileMushafSub: '15/16-Line, Madinah & Hifz Mode',
+    tileRootsSub: '1,662 roots & lexical analysis',
+    tileKhatamSub: '30 Juz progress & Khatm Dua',
+    tileSajdahSub: '14 Sajdah verses & Hanafi rules',
+    tileWaqfSub: 'Pause marks, Tajweed & Etiquette',
+    tileOnlineSub: '14 classical Tafsir databases',
+    tileAboutSub: 'Translator, Mufassir & Sources',
+    heroAttribution: 'Imam Ahmad Raza Khan • Khaza\'in al-\'Irfan • 4 Languages',
+    layout_15line: '15-Line',
+    layout_16line: '16-Line Hafezi',
+    layout_madinah: 'Madinah',
+    layout_flowing: 'Flowing Surah',
+    paper_cream: 'Cream',
+    paper_sepia: 'Sepia',
+    paper_dark: 'Dark',
+    hifzModeLabel: 'Hifz Mode',
+    readerModeLabel: 'Reader View',
+    prevLabel: 'Prev',
+    nextLabel: 'Next',
+    searchingVersesMsg: 'Searching matching verses...',
+    noRootMatchMsg: 'No direct verse match found.',
+    showLexicalNote: 'Show Full Lexical Note ▼',
+    hideLexicalNote: 'Hide Lexical Note ▲',
+    viewMatchingVerses: 'View Matching Verses',
+    bismillahTafsirTitle: 'Tafsir of Bismillah'
   },
   hi: {
     appTitle: 'कन्ज़ुल ईमान',
@@ -287,7 +449,9 @@ const I18N = {
     tabPara: 'पारा (30)',
     tabManzil: 'मंज़िल (7)',
     tabSajdah: 'सजदा (14)',
-    tabRoot: 'शब्दमूल (1,662)',
+    tabRoot: 'क़ुरआनी शब्दकोश (1,662)',
+    tabBookmarks: 'बुकमार्क व नोट्स',
+    tabOnline: 'ऑनलाइन तफ़्सीर (14)',
     tabAbout: 'परिचय व लेख',
     searchPlaceholder: 'त्वरित खोजें (नाम या संख्या)...',
     searchRootsPlaceholder: 'मूल शब्द या अर्थ खोजें...',
@@ -345,14 +509,61 @@ const I18N = {
     chkHiLabel: 'हिन्दी कन्ज़ुल ईमान (मौलाना मुफ़्ती मोहम्मद ख़ान)',
     chkEnLabel: 'अंग्रेज़ी अनुवाद (मोहम्मद नुरुल अब्सार)',
     chkDrawerTajweedLabel: 'तजवीद रंग हाइलाइटर (Tajweed Colors)',
-    drawerFooterText: 'कन्ज़ुल ईमान क़ुरआन व तफ़्सीर v2.0.0<br>वेब, विंडोज़ व एंड्रॉइड — तीनों संस्करणों में उपलब्ध<br>© 2026 Mohammad Norul Abswer',
+    drawerFooterText: 'कन्ज़ुल ईमान क़ुरआन व तफ़्सीर v2.1.1 (DB v15)<br>वेब, विंडोज़ व एंड्रॉइड — तीनों संस्करणों में उपलब्ध<br>© 2026 Mohammad Norul Abswer',
     pronunciation: 'उच्चारण',
     transTranslation: 'अनुवाद',
     backTooltip: 'सूची में वापस जाएं',
     occurrences: 'बार प्रयुक्त',
     derivatives: 'क़ुरआनी रूप',
     meaning: 'अर्थ',
-    rootDetails: 'क़ुरआनी मूल शब्द विवरण'
+    rootDetails: 'क़ुरआनी मूल शब्द विवरण',
+    dailyAyahTitle: 'आज की आयत',
+    shuffleAyah: 'नई आयत देखें',
+    shuffleAyahShort: 'रैंडम',
+    cardLabel: 'कार्ड',
+    readInSurah: 'सूरह में पढ़ें',
+    continueLastRead: 'पिछला पाठ जारी रखें',
+    pageLabel: 'पृष्ठ',
+    khatamTitle: 'ख़त्मे क़ुरआन ट्रैकर',
+    streakLabel: 'लगातार',
+    dailyTargetLabel: 'दैनिक लक्ष्य',
+    resetLabel: 'रीसेट',
+    paraWord: 'पारा',
+    bookmarksNotesTitle: 'बुकमार्क व व्यक्तिगत नोट्स',
+    savedLabel: 'सहेजे गए',
+    noBookmarksMsg: 'अभी कोई बुकमार्क या नोट सहेजा नहीं गया है।',
+    noteLabel: 'नोट',
+    noteSavedMsg: 'बुकमार्क व नोट सहेजा गया!',
+    waqfTajweedTitle: 'वक़्फ़, तजवीद व आदाब',
+    onlineTafsirsTitle: 'ऑनलाइन तफ़्सीर लाइब्रेरी',
+    onlineTafsirCorsNote: 'नीचे 14 प्रामाणिक तफ़्सीर डेटाबेस (.db) डाउनलोड या Windows / Android ऐप में पढ़ने हेतु उपलब्ध हैं।',
+    researchArticlesTitle: 'शोध लेख व परिचय',
+    globalSearchLabel: 'संपूर्ण खोज',
+    tileMushafSub: '15/16-लाइन, मदीना व हिफ़्ज़ मोड',
+    tileRootsSub: '1,662 मूल शब्द व व्युत्पत्ति',
+    tileKhatamSub: '30 पारे प्रगति व ख़त्म दुआ',
+    tileSajdahSub: '14 सजदा आयतें व हनफ़ी हुक्म',
+    tileWaqfSub: 'वक़्फ़ चिह्न, तजवीद व आदाब',
+    tileOnlineSub: '14 क्लासिक तफ़्सीर डेटाबेस',
+    tileAboutSub: 'अनुवादक, मुफ़स्सिर व स्रोत',
+    heroAttribution: 'आला हज़रत इमाम अहमद रज़ा ख़ान • ख़ज़ाइनुल इरफ़ान • 4 भाषाएँ',
+    layout_15line: '15-लाइन',
+    layout_16line: '16-लाइन हाफ़ेज़ी',
+    layout_madinah: 'मदीना',
+    layout_flowing: 'निरंतर सूरह',
+    paper_cream: 'क्रीम',
+    paper_sepia: 'सेपिया',
+    paper_dark: 'डार्क',
+    hifzModeLabel: 'हिफ़्ज़ मोड',
+    readerModeLabel: 'रीडर दृश्य',
+    prevLabel: 'पिछला',
+    nextLabel: 'अगला',
+    searchingVersesMsg: 'मिलान आयतें खोजी जा रही हैं...',
+    noRootMatchMsg: 'सीधा मिलान नहीं मिला।',
+    showLexicalNote: 'अंग्रेज़ी विस्तृत नोट देखें ▼',
+    hideLexicalNote: 'अंग्रेज़ी नोट छिपाएं ▲',
+    viewMatchingVerses: 'संबंधित आयतें देखें',
+    bismillahTafsirTitle: 'बिस्मिल्लाह शरीफ़ तफ़्सीर'
   }
 };
 
@@ -675,13 +886,29 @@ function updateSettingsDrawerLanguage(lang = State.activeLang) {
   const chkDrawerTajweed = document.getElementById('chkDrawerTajweed');
   if (chkDrawerTajweed) chkDrawerTajweed.checked = State.tajweedEnabled;
 
-  // Sync button active highlights in settings
+  // Sync button active highlights & v15 drawer controls
   document.querySelectorAll('.lang-setting-btn').forEach(btn => {
     btn.classList.toggle('active', btn.dataset.lang === lang);
   });
   document.querySelectorAll('.theme-btn').forEach(btn => {
     btn.classList.toggle('active', btn.dataset.theme === State.settings.theme);
   });
+
+  const selRec = document.getElementById('selReciter');
+  if (selRec && typeof KI_RECITERS !== 'undefined') {
+    selRec.innerHTML = KI_RECITERS.map(r => `<option value="${r.id}">${r[lang] || r.en}</option>`).join('');
+    selRec.value = State.selectedReciter;
+  }
+  const selArFont = document.getElementById('selArabicFont');
+  if (selArFont) selArFont.value = State.settings.arabicFont || 'AlQalamQuran';
+  const selLayout = document.getElementById('selMushafLayout');
+  if (selLayout) selLayout.value = State.settings.mushafLayout || '15line';
+  const selPaper = document.getElementById('selMushafPaper');
+  if (selPaper) selPaper.value = State.settings.mushafPaper || 'cream';
+  const chkHifz = document.getElementById('chkHifzMode');
+  if (chkHifz) chkHifz.checked = Boolean(State.settings.hifzMode);
+  const chkHifzLbl = document.getElementById('lblChkHifz');
+  if (chkHifzLbl) chkHifzLbl.textContent = t('hifzModeLabel');
 }
 
 // Set Application Language (4 Languages: Bengali, Urdu, English, Hindi)
@@ -773,18 +1000,20 @@ function setAppLanguage(lang) {
   }
 
   // Sidebar Tabs
-  const tabSurahBtn = document.querySelector('.sidebar-tab[data-target="surah"]');
-  if (tabSurahBtn) tabSurahBtn.textContent = t('tabSurah');
-  const tabParaBtn = document.querySelector('.sidebar-tab[data-target="para"]');
-  if (tabParaBtn) tabParaBtn.textContent = t('tabPara');
-  const tabManzilBtn = document.querySelector('.sidebar-tab[data-target="manzil"]');
-  if (tabManzilBtn) tabManzilBtn.textContent = t('tabManzil');
-  const tabSajdahBtn = document.querySelector('.sidebar-tab[data-target="sajdah"]');
-  if (tabSajdahBtn) tabSajdahBtn.textContent = t('tabSajdah');
-  const tabRootBtn = document.querySelector('.sidebar-tab[data-target="root"]');
-  if (tabRootBtn) tabRootBtn.textContent = t('tabRoot');
-  const tabAboutBtn = document.querySelector('.sidebar-tab[data-target="about"]');
-  if (tabAboutBtn) tabAboutBtn.textContent = t('tabAbout');
+  const tabMap = {
+    surah: t('tabSurah'),
+    para: t('tabPara'),
+    manzil: t('tabManzil'),
+    sajdah: t('tabSajdah'),
+    root: t('tabRoot'),
+    bookmarks: t('tabBookmarks') || t('bookmarksNotesTitle'),
+    online: t('tabOnline') || t('onlineTafsirsTitle'),
+    about: t('tabAbout')
+  };
+  Object.entries(tabMap).forEach(([key, label]) => {
+    const el = document.querySelector(`.sidebar-tab[data-target="${key}"]`);
+    if (el && label) el.textContent = label;
+  });
 
   // Sidebar Search Box Placeholder
   const searchInput = document.getElementById('sidebarSearch');
@@ -793,40 +1022,15 @@ function setAppLanguage(lang) {
     else searchInput.placeholder = t('searchPlaceholder');
   }
 
-  // Sidebar Promo Card (3 Platforms)
-  const sidebarPromoTitle = document.getElementById('sidebarPromoTitle');
-  if (sidebarPromoTitle) sidebarPromoTitle.textContent = t('threePlatforms');
-  const promoWebTxt = document.getElementById('promoWebTxt');
-  if (promoWebTxt) promoWebTxt.textContent = t('drawerWebMain');
-  const promoWinTxt = document.getElementById('promoWinTxt');
-  if (promoWinTxt) promoWinTxt.textContent = t('drawerWinMain');
-  const promoPlayTxt = document.getElementById('promoPlayTxt');
-  if (promoPlayTxt) promoPlayTxt.textContent = t('drawerPlayMain');
-
-  // Welcome Screen Box (when no Surah is loaded)
-  const welcomeTitle = document.getElementById('welcomeTitle');
-  if (welcomeTitle) welcomeTitle.textContent = `${t('appTitle')} ${t('welcomeQuranTafsir')}`;
-  const welcomeDesc = document.getElementById('welcomeDesc');
-  if (welcomeDesc) welcomeDesc.textContent = t('welcomeDesc');
-
-  const welcomeBtn1 = document.getElementById('welcomeBtn1');
-  if (welcomeBtn1) welcomeBtn1.textContent = `${toLocalizedNum(1, lang)}. ${lang === 'ur' ? 'سورۃ الفاتحہ' : (lang === 'hi' ? 'सूरह अल-फ़ातिहा' : (lang === 'en' ? 'Surah Al-Fatihah' : 'সূরা ফাতিহা'))}`;
-  const welcomeBtn36 = document.getElementById('welcomeBtn36');
-  if (welcomeBtn36) welcomeBtn36.textContent = `${toLocalizedNum(36, lang)}. ${lang === 'ur' ? 'سورۃ یٰس' : (lang === 'hi' ? 'सूरह यासीन' : (lang === 'en' ? 'Surah Yaseen' : 'সূরা ইয়াসীন'))}`;
-  const welcomeBtn55 = document.getElementById('welcomeBtn55');
-  if (welcomeBtn55) welcomeBtn55.textContent = `${toLocalizedNum(55, lang)}. ${lang === 'ur' ? 'سورۃ الرحمٰن' : (lang === 'hi' ? 'सूरह अर-रहमान' : (lang === 'en' ? 'Surah Ar-Rahman' : 'সূরা আর-রহমান'))}`;
-  const welcomeBtn67 = document.getElementById('welcomeBtn67');
-  if (welcomeBtn67) welcomeBtn67.textContent = `${toLocalizedNum(67, lang)}. ${lang === 'ur' ? 'سورۃ الملک' : (lang === 'hi' ? 'सूरह अल-मुल्क' : (lang === 'en' ? 'Surah Al-Mulk' : 'সূরা মুলক'))}`;
-
   // Update Mobile Bottom Nav Labels
+  const navHome = document.getElementById('navLblHome');
+  if (navHome) navHome.textContent = lang === 'ur' ? 'ہوم' : (lang === 'hi' ? 'होम' : (lang === 'en' ? 'Home' : 'হোম'));
   const navSurah = document.getElementById('navLblSurah');
   if (navSurah) navSurah.textContent = lang === 'ur' ? 'سورتیں' : (lang === 'hi' ? 'सूरह' : (lang === 'en' ? 'Surah' : 'সূরা'));
-  const navPara = document.getElementById('navLblPara');
-  if (navPara) navPara.textContent = lang === 'ur' ? 'پارے' : (lang === 'hi' ? 'पारा' : (lang === 'en' ? 'Para' : 'পারা'));
-  const navManzil = document.getElementById('navLblManzil');
-  if (navManzil) navManzil.textContent = lang === 'ur' ? 'منزلیں' : (lang === 'hi' ? 'मंज़िल' : (lang === 'en' ? 'Manzil' : 'মঞ্জিল'));
+  const navMushaf = document.getElementById('navLblMushaf');
+  if (navMushaf) navMushaf.textContent = lang === 'ur' ? 'مصحف' : (lang === 'hi' ? 'मुसहफ़' : (lang === 'en' ? 'Mushaf' : 'মুসহাফ'));
   const navRoot = document.getElementById('navLblRoot');
-  if (navRoot) navRoot.textContent = lang === 'ur' ? 'مفردات' : (lang === 'hi' ? 'शब्दमूल' : (lang === 'en' ? 'Roots' : 'শব্দমূল'));
+  if (navRoot) navRoot.textContent = lang === 'ur' ? 'لغت' : (lang === 'hi' ? 'शब्दकोश' : (lang === 'en' ? 'Lexicon' : 'শব্দকোষ'));
   const navSettings = document.getElementById('navLblSettings');
   if (navSettings) navSettings.textContent = lang === 'ur' ? 'ترتیبات' : (lang === 'hi' ? 'सेटिंग्स' : (lang === 'en' ? 'Settings' : 'সেটিংস'));
 
@@ -836,17 +1040,47 @@ function setAppLanguage(lang) {
   if (State.manzils && State.manzils.length > 0) renderSidebarManzils();
   if (State.sajdahs && State.sajdahs.length > 0) renderSidebarSajdahs();
   if (State.roots && State.roots.length > 0) renderSidebarRoots();
+  if (typeof renderSidebarBookmarks === 'function') renderSidebarBookmarks();
+  if (State.onlineTafsirs && State.onlineTafsirs.length > 0 && typeof renderSidebarOnline === 'function') renderSidebarOnline();
   if (State.about && State.about.length > 0) renderSidebarAbout();
 
-  // Re-render reader view if Surah loaded
-  if (State.currentSurah) {
-    if (State.viewMode === 'mushaf') renderMushafView();
-    else renderReaderView();
+  // Re-render active right-pane view
+  if (State.activePaneView === 'home' && typeof renderHomeDashboard === 'function') {
+    renderHomeDashboard();
+  } else if (State.activePaneView === 'khatam' && typeof renderKhatamAndDuaView === 'function') {
+    renderKhatamAndDuaView();
+  } else if (State.activePaneView === 'bookmarks' && typeof renderBookmarksAndNotesView === 'function') {
+    renderBookmarksAndNotesView();
+  } else if (State.activePaneView.startsWith('guide_') && typeof renderGuidesView === 'function') {
+    renderGuidesView(State.activePaneView.replace('guide_', ''));
+  } else if (State.currentSurah) {
+    if (State.viewMode === 'mushaf' && typeof openMushafPage === 'function') {
+      openMushafPage(State.settings.mushafLayout, State.settings.mushafPage);
+    } else {
+      renderReaderView();
+    }
   }
 }
 
-// Initialize Application
+function showHomeDashboardView() {
+  if (window.innerWidth < 1024) {
+    document.body.classList.add('mobile-reader-active');
+    const btnBack = document.getElementById('btnMobileBack');
+    if (btnBack) btnBack.style.display = 'none';
+    document.getElementById('topHeaderTitle').textContent = t('appTitle');
+    document.getElementById('topHeaderSubtitle').textContent = t('appSubtitle');
+  }
+  const btnM = document.getElementById('btnMushaf');
+  if (btnM) btnM.classList.remove('active');
+  State.viewMode = 'reader';
+  renderHomeDashboard();
+}
+
+// Initialize Application (v15 Clean Cache + Full Parity)
 async function initApp() {
+  if (typeof ensureV15BrowserCleanState === 'function') {
+    await ensureV15BrowserCleanState();
+  }
   setupEventListeners();
   setupAudioListeners();
 
@@ -854,13 +1088,15 @@ async function initApp() {
   applyFontSizes();
 
   try {
-    const [surasRes, parasRes, sajdahsRes, aboutRes, manzilsRes, rootsRes] = await Promise.all([
+    const [surasRes, parasRes, sajdahsRes, aboutRes, manzilsRes, rootsRes, onlineRes, pagesRes] = await Promise.all([
       fetch('./data/suras.json').then(r => r.json()),
       fetch('./data/paras.json').then(r => r.json()),
       fetch('./data/sajdahs.json').then(r => r.json()),
       fetch('./data/about.json').then(r => r.json()),
       fetch('./data/manzils.json').then(r => r.json()),
-      fetch('./data/roots.json').then(r => r.json())
+      fetch('./data/roots.json').then(r => r.json()),
+      fetch('./data/online_tafsirs.json').then(r => r.json()),
+      fetch('./data/mushaf_pages.json').then(r => r.json())
     ]);
 
     State.suras = surasRes;
@@ -869,26 +1105,32 @@ async function initApp() {
     State.about = aboutRes;
     State.manzils = manzilsRes;
     State.roots = rootsRes;
+    State.onlineTafsirs = onlineRes;
+    State.mushafPages = pagesRes;
 
-    // Check URL parameters for deep linking, SEO indexing & AI search
+    await loadRandomDailyAyah(false);
+
+    // Check URL parameters for deep linking & SEO indexing
     const urlParams = new URLSearchParams(window.location.search);
-    const surahParam = parseInt(urlParams.get('surah'));
-    const ayaParam = parseInt(urlParams.get('aya'));
-    const paraParam = parseInt(urlParams.get('para'));
+    const surahParam = parseInt(urlParams.get('surah'), 10);
+    const ayaParam = parseInt(urlParams.get('aya'), 10);
+    const paraParam = parseInt(urlParams.get('para'), 10);
     const tabParam = urlParams.get('tab');
     const langParam = urlParams.get('lang');
+    const queryParam = urlParams.get('q');
 
-    if (langParam && (langParam === 'bn' || langParam === 'ur' || langParam === 'en' || langParam === 'hi')) {
+    if (langParam && ['bn', 'ur', 'en', 'hi'].includes(langParam)) {
       setAppLanguage(langParam);
     } else {
       setAppLanguage(State.activeLang);
     }
 
     if (tabParam) {
-      switchSidebarTab(tabParam);
-      document.querySelectorAll('.sidebar-tab').forEach(t => {
-        t.classList.toggle('active', t.dataset.target === tabParam);
-      });
+      openSidebarSection(tabParam);
+      if (tabParam === 'bookmarks') renderBookmarksAndNotesView();
+      else if (tabParam === 'online') renderGuidesView('online');
+      else if (tabParam === 'sajdah') renderGuidesView('sajdah');
+      else if (tabParam === 'about') renderGuidesView('articles');
     }
 
     if (surahParam && surahParam >= 1 && surahParam <= 114) {
@@ -896,8 +1138,16 @@ async function initApp() {
     } else if (paraParam && paraParam >= 1 && paraParam <= 30) {
       const p = State.paras.find(item => item.para_no === paraParam);
       if (p) loadSurah(p.start_sura, null, p.start_aya);
-    } else if (window.innerWidth >= 1024) {
-      loadSurah(1);
+    } else if (!tabParam) {
+      showHomeDashboardView();
+      if (queryParam) {
+        openSearch();
+        const si = document.getElementById('searchInput');
+        if (si) {
+          si.value = queryParam;
+          handleGlobalSearch({ target: si });
+        }
+      }
     }
   } catch (err) {
     console.error('Error loading data:', err);
@@ -961,8 +1211,17 @@ function setupEventListeners() {
         openDrawer();
         return;
       }
+      if (nav === 'home') {
+        showHomeDashboardView();
+        return;
+      }
+      if (nav === 'mushaf') {
+        const lr = LastReadManager.load();
+        openMushafPage(State.settings.mushafLayout || '15line', lr.mushafPage || 2);
+        return;
+      }
 
-      // Exit mobile reader mode to show list
+      // Exit mobile reader mode to show sidebar list
       if (document.body.classList.contains('mobile-reader-active')) {
         document.body.classList.remove('mobile-reader-active');
         const btn = document.getElementById('btnMobileBack');
@@ -971,12 +1230,52 @@ function setupEventListeners() {
         document.getElementById('topHeaderSubtitle').textContent = t('appSubtitle');
       }
 
-      document.querySelectorAll('.sidebar-tab').forEach(t => {
-        t.classList.toggle('active', t.dataset.target === nav);
+      document.querySelectorAll('.sidebar-tab').forEach(tab => {
+        tab.classList.toggle('active', tab.dataset.target === nav);
       });
       switchSidebarTab(nav);
     });
   });
+
+  // Home Header & Brand Triggers
+  ['btnHome', 'btnBrandHome', 'brandTextsHome'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.addEventListener('click', showHomeDashboardView);
+  });
+
+  // v15 Settings Drawer Selectors
+  const selRec = document.getElementById('selReciter');
+  if (selRec) {
+    selRec.addEventListener('change', (e) => {
+      State.selectedReciter = e.target.value;
+      localStorage.setItem('ki_reciter', State.selectedReciter);
+      if (State.isPlaying) playSingleAya(State.playingSura, State.playingAya);
+    });
+  }
+  const selArFont = document.getElementById('selArabicFont');
+  if (selArFont) {
+    selArFont.addEventListener('change', (e) => {
+      State.settings.arabicFont = e.target.value;
+      localStorage.setItem('ki_ar_font', e.target.value);
+      applyFontSizes();
+    });
+  }
+  const selLayout = document.getElementById('selMushafLayout');
+  if (selLayout) {
+    selLayout.addEventListener('change', (e) => {
+      switchMushafLayoutKeepingPlace(e.target.value);
+    });
+  }
+  const selPaper = document.getElementById('selMushafPaper');
+  if (selPaper) {
+    selPaper.addEventListener('change', (e) => setMushafPaper(e.target.value));
+  }
+  const chkHifz = document.getElementById('chkHifzMode');
+  if (chkHifz) {
+    chkHifz.addEventListener('change', (e) => {
+      if (Boolean(State.settings.hifzMode) !== e.target.checked) toggleHifzMode();
+    });
+  }
 
   // Sidebar Search Box Filter
   document.getElementById('sidebarSearch').addEventListener('input', (e) => {
@@ -1079,11 +1378,39 @@ function setupEventListeners() {
     });
   }
 
-  // Global Search Modal
+  // Global Search Modal & Scoped Tabs
   document.getElementById('btnSearch').addEventListener('click', openSearch);
   document.getElementById('searchInput').addEventListener('input', handleGlobalSearch);
+  document.querySelectorAll('#searchScopeTabs .filter-chip').forEach(chip => {
+    chip.addEventListener('click', () => {
+      State.searchScope = chip.dataset.scope;
+      document.querySelectorAll('#searchScopeTabs .filter-chip').forEach(c => c.classList.toggle('active', c === chip));
+      handleGlobalSearch({ target: document.getElementById('searchInput') });
+    });
+  });
 
-  // Audio Player Controls
+  // Audio Player Controls (Speed & Repeat + Transport)
+  const btnRep = document.getElementById('btnAudioRepeat');
+  if (btnRep) {
+    btnRep.addEventListener('click', () => {
+      const seq = [1, 3, 5, -1];
+      State.repeatTarget = seq[(seq.indexOf(State.repeatTarget) + 1) % seq.length];
+      State.repeatCounter = 0;
+      btnRep.textContent = State.repeatTarget === -1 ? '∞' : `${State.repeatTarget}x`;
+    });
+  }
+  const btnSpd = document.getElementById('btnAudioSpeed');
+  if (btnSpd) {
+    btnSpd.textContent = `${State.playbackSpeed}x`;
+    btnSpd.addEventListener('click', () => {
+      const speeds = [0.75, 1, 1.25, 1.5];
+      const idx = speeds.indexOf(State.playbackSpeed);
+      State.playbackSpeed = speeds[(idx + 1) % speeds.length];
+      localStorage.setItem('ki_audio_speed', State.playbackSpeed);
+      State.audio.playbackRate = State.playbackSpeed;
+      btnSpd.textContent = `${State.playbackSpeed}x`;
+    });
+  }
   document.getElementById('btnPlayPause').addEventListener('click', togglePlayPause);
   document.getElementById('btnStopAudio').addEventListener('click', stopAudio);
   document.getElementById('btnNextAya').addEventListener('click', playNextAya);
@@ -1152,6 +1479,10 @@ function applyFontSizes() {
   document.documentElement.style.setProperty('--arabic-size', `${State.settings.arabicSize}px`);
   document.documentElement.style.setProperty('--trans-size', `${State.settings.transSize}px`);
   document.documentElement.style.setProperty('--tafsir-size', `${State.settings.tafsirSize}px`);
+  const arStack = State.settings.arabicFont === 'SaleemQuran'
+    ? "'SaleemQuran', 'AlQalamQuran', serif"
+    : "'AlQalamQuran', 'SaleemQuran', serif";
+  document.documentElement.style.setProperty('--font-arabic', arStack);
 
   document.getElementById('lblArabicSize').textContent = `${State.settings.arabicSize}px`;
   document.getElementById('lblTransSize').textContent = `${State.settings.transSize}px`;
@@ -1164,12 +1495,20 @@ function applyFontSizes() {
 
 function switchSidebarTab(tabName) {
   State.activeSidebarTab = tabName;
-  document.getElementById('listSurahs').style.display = tabName === 'surah' ? 'block' : 'none';
-  document.getElementById('listParas').style.display = tabName === 'para' ? 'block' : 'none';
-  document.getElementById('listManzils').style.display = tabName === 'manzil' ? 'block' : 'none';
-  document.getElementById('listSajdahs').style.display = tabName === 'sajdah' ? 'block' : 'none';
-  document.getElementById('listRoots').style.display = tabName === 'root' ? 'block' : 'none';
-  document.getElementById('listAbout').style.display = tabName === 'about' ? 'block' : 'none';
+  ['listSurahs', 'listParas', 'listManzils', 'listSajdahs', 'listRoots', 'listBookmarks', 'listOnline', 'listAbout'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.style.display = 'none';
+  });
+  const map = {
+    surah: 'listSurahs', para: 'listParas', manzil: 'listManzils',
+    sajdah: 'listSajdahs', root: 'listRoots', bookmarks: 'listBookmarks',
+    online: 'listOnline', about: 'listAbout'
+  };
+  const targetEl = document.getElementById(map[tabName] || 'listSurahs');
+  if (targetEl) targetEl.style.display = 'block';
+
+  if (tabName === 'bookmarks' && typeof renderSidebarBookmarks === 'function') renderSidebarBookmarks();
+  if (tabName === 'online' && typeof renderSidebarOnline === 'function') renderSidebarOnline();
 
   // Toggle search box visibility & placeholder for active tab
   const searchBox = document.getElementById('sidebarSearch');
@@ -1188,8 +1527,20 @@ function switchSidebarTab(tabName) {
 }
 
 function toggleMushafMode() {
-  const newMode = State.viewMode === 'reader' ? 'mushaf' : 'reader';
-  setReaderMode(newMode);
+  if (State.viewMode === 'mushaf') {
+    State.viewMode = 'reader';
+    const btn = document.getElementById('btnMushaf');
+    if (btn) btn.classList.remove('active');
+    if (State.currentSurah) {
+      State.activePaneView = 'reader';
+      renderReaderView();
+    } else {
+      loadSurah(LastReadManager.load().suraIndex);
+    }
+  } else {
+    const lr = LastReadManager.load();
+    openMushafPage(State.settings.mushafLayout || lr.mushafLayout || '15line', lr.mushafPage || 2);
+  }
 }
 
 function toggleTajweed() {
@@ -1206,19 +1557,24 @@ function toggleTajweed() {
   const msgInactive = State.activeLang === 'ur' ? 'تجوید کلر بند' : (State.activeLang === 'hi' ? 'तजवीद रंग निष्क्रिय' : (State.activeLang === 'en' ? 'Tajweed colors disabled' : 'তাজবীদ কালার বন্ধ হয়েছে'));
   showToast(State.tajweedEnabled ? msgActive : msgInactive);
 
-  if (State.currentSurah) {
-    if (State.viewMode === 'mushaf') renderMushafView();
-    else renderReaderView();
+  if (State.viewMode === 'mushaf') {
+    openMushafPage(State.settings.mushafLayout, State.settings.mushafPage);
+  } else if (State.activePaneView === 'home') {
+    renderHomeDashboard();
+  } else if (State.currentSurah) {
+    renderReaderView();
   }
 }
 
 function setReaderMode(mode) {
-  State.viewMode = mode;
-  const btn = document.getElementById('btnMushaf');
-  if (btn) btn.classList.toggle('active', mode === 'mushaf');
   if (mode === 'mushaf') {
-    renderMushafView();
+    const lr = LastReadManager.load();
+    openMushafPage(State.settings.mushafLayout || lr.mushafLayout || '15line', lr.mushafPage || 2);
   } else {
+    State.viewMode = 'reader';
+    State.activePaneView = 'reader';
+    const btn = document.getElementById('btnMushaf');
+    if (btn) btn.classList.remove('active');
     renderReaderView();
   }
 }
@@ -1418,34 +1774,91 @@ function filterSidebarManzils(query) {
   renderSidebarManzils(filtered);
 }
 
-// Render Sidebar Sajdahs List
+// Render Sidebar Sajdahs List (Fixed aya_index + Hanafi Hukm + Full View)
 function renderSidebarSajdahs() {
   const container = document.getElementById('listSajdahs');
+  if (!container) return;
   const lang = State.activeLang;
+  const headerCard = `
+    <div class="sidebar-list-item" style="border-color:var(--primary-gold); background:var(--gold-tint);" onclick="renderGuidesView('sajdah')">
+      <div class="item-info">
+        <div class="item-title" style="color:var(--primary-gold);">🕌 ${escapeHtml(t('tabSajdah'))}</div>
+        <div class="item-sub">${escapeHtml(t('tileSajdahSub'))}</div>
+      </div>
+    </div>
+  `;
 
-  container.innerHTML = State.sajdahs.map(s => {
-    const sName = lang === 'ur' ? s.sura_name_ur : (lang === 'hi' ? (s.sura_name_en || s.sura_name_bn) : (lang === 'en' ? s.sura_name_en : s.sura_name_bn));
-    const sajdahLabel = lang === 'ur' ? 'سجدہ' : (lang === 'hi' ? 'सजदा' : (lang === 'en' ? 'Sajdah' : 'সিজদাহ্'));
-    const trText = lang === 'ur' ? s.tr_ur : (lang === 'hi' ? (s.tr_hi || s.tr_en || s.tr_bn) : (lang === 'en' ? s.tr_en : s.tr_bn));
+  container.innerHTML = headerCard + State.sajdahs.map(s => {
+    const ayaNo = s.aya_index || s.aya_no || 1;
+    const sName = getFieldByLang(s, 'sura_name', lang);
+    const sajdahLabel = t('sajdahWord');
+    const trText = getFieldByLang(s, 'tr', lang) || getFieldByLang(s, 'verse_context', lang);
+    const hukm = getFieldByLang(s, 'hukm', lang);
 
     return `
-      <div class="ayat-card" style="margin-bottom:12px; padding:14px; cursor:pointer;" onclick="loadSurah(${s.sura_index}, null, ${s.aya_no})">
+      <div class="ayat-card" style="margin-bottom:12px; padding:14px; cursor:pointer;" onclick="loadSurah(${s.sura_index}, null, ${ayaNo})">
         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
           <span class="ayat-badge" style="background:#E91E63; color:#fff; border:none;">
-            ${sajdahLabel} ${toLocalizedNum(s.sajdah_no, lang)}
+            ${escapeHtml(sajdahLabel)} ${toLocalizedNum(s.sajdah_no, lang)} ${hukm ? `• ${escapeHtml(hukm)}` : ''}
           </span>
           <span style="font-size:12px; color:var(--text-muted);">
-            ${toLocalizedNum(s.sura_index, lang)}:${toLocalizedNum(s.aya_no, lang)}
+            ${toLocalizedNum(s.sura_index, lang)}:${toLocalizedNum(ayaNo, lang)}
           </span>
         </div>
-        <h4 style="color:var(--primary-gold); margin-bottom:6px; font-size:15px;">${sName}</h4>
+        <h4 style="color:var(--primary-gold); margin-bottom:6px; font-size:15px;">${escapeHtml(sName)}</h4>
         <div style="font-family:var(--font-arabic); font-size:20px; direction:rtl; color:var(--primary-gold); line-height:1.6; margin-bottom:6px;">
-          ${s.ar}
+          ${escapeHtml(s.ar || '')}
         </div>
-        <div style="font-size:13px; line-height:1.6;">${trText}</div>
+        <div style="font-size:13px; line-height:1.6;">${escapeHtml(trText)}</div>
       </div>
     `;
   }).join('');
+}
+
+function renderSidebarBookmarks() {
+  const container = document.getElementById('listBookmarks');
+  if (!container || typeof BookmarkManager === 'undefined') return;
+  const lang = State.activeLang;
+  const list = BookmarkManager.loadAll();
+  const topBtn = `
+    <div class="sidebar-list-item" style="border-color:var(--primary-gold); background:var(--gold-tint);" onclick="renderBookmarksAndNotesView()">
+      <div class="item-info">
+        <div class="item-title" style="color:var(--primary-gold);">🔖 ${escapeHtml(t('bookmarksNotesTitle'))}</div>
+        <div class="item-sub">${toLocalizedNum(list.length, lang)} ${escapeHtml(t('savedLabel'))} • JSON Export/Import</div>
+      </div>
+    </div>
+  `;
+  container.innerHTML = topBtn + list.slice(0, 60).map(b => `
+    <div class="sidebar-list-item" onclick="loadSurah(${b.suraIndex}, null, ${b.ayaIndex})">
+      <div class="item-num">${toLocalizedNum(b.suraIndex, lang)}</div>
+      <div class="item-info">
+        <div class="item-title">${escapeHtml(b.surahName)} (${toLocalizedNum(b.suraIndex, lang)}:${toLocalizedNum(b.ayaIndex, lang)})</div>
+        <div class="item-sub">${escapeHtml(b.folder)}${b.note ? ` • ${escapeHtml(b.note.slice(0, 40))}` : ''}</div>
+      </div>
+    </div>
+  `).join('');
+}
+
+function renderSidebarOnline() {
+  const container = document.getElementById('listOnline');
+  if (!container) return;
+  const lang = State.activeLang;
+  const headerBtn = `
+    <div class="sidebar-list-item" style="border-color:var(--primary-gold); background:var(--gold-tint);" onclick="renderGuidesView('online')">
+      <div class="item-info">
+        <div class="item-title" style="color:var(--primary-gold);">📚 ${escapeHtml(t('onlineTafsirsTitle'))}</div>
+        <div class="item-sub">${toLocalizedNum((State.onlineTafsirs || []).length, lang)} ${escapeHtml(t('tileOnlineSub'))}</div>
+      </div>
+    </div>
+  `;
+  container.innerHTML = headerBtn + (State.onlineTafsirs || []).map(o => `
+    <div class="sidebar-list-item" onclick="renderGuidesView('online')">
+      <div class="item-info">
+        <div class="item-title">${escapeHtml(getFieldByLang(o, 'name', lang))}</div>
+        <div class="item-sub">${escapeHtml(getFieldByLang(o, 'author', lang))} • ${o.file_size_mb} MB</div>
+      </div>
+    </div>
+  `).join('');
 }
 
 // Render Sidebar Quran Roots List (1,662 roots)
@@ -1522,28 +1935,23 @@ function filterSidebarRoots(query) {
   renderSidebarRoots(filtered);
 }
 
-// Open Root Detail Modal
+// Open Root Detail Modal (Hide raw English details by default in BN/UR + Verse Lookup)
+function toggleRootLexicalDetails(rootId) {
+  if (State.detailsExpandedRootIds.has(rootId)) State.detailsExpandedRootIds.delete(rootId);
+  else State.detailsExpandedRootIds.add(rootId);
+  openRootModal(rootId);
+}
+
 function openRootModal(rootId) {
   const root = State.roots.find(r => r.id === rootId);
   if (!root) return;
   const lang = State.activeLang;
 
-  let rName = root.root_bn;
-  let rMeaning = root.meaning_bn;
-  let rDetails = root.details_en;
-  if (lang === 'ur') {
-    rName = root.root_ur;
-    rMeaning = root.meaning_ur;
-    rDetails = root.details_en;
-  } else if (lang === 'en') {
-    rName = root.root_en;
-    rMeaning = root.meaning_en;
-    rDetails = root.details_en;
-  } else if (lang === 'hi') {
-    rName = root.root_hi || root.root_en;
-    rMeaning = root.meaning_hi || root.meaning_en;
-    rDetails = root.details_hi || root.details_en;
-  }
+  const rName = getFieldByLang(root, 'root', lang);
+  const rMeaning = getFieldByLang(root, 'meaning', lang);
+  const rawDetails = lang === 'hi' ? (root.details_hi || root.details_en) : root.details_en;
+  const hideByDefault = (lang === 'bn' || lang === 'ur') && !State.detailsExpandedRootIds.has(rootId);
+  const showFullDetails = Boolean(rawDetails) && !hideByDefault;
 
   let derivatives = [];
   try {
@@ -1560,25 +1968,32 @@ function openRootModal(rootId) {
     const lexHeading = lang === 'ur' ? 'تفصیل و لغت:' : (lang === 'hi' ? 'कोश व विवरण:' : (lang === 'en' ? 'Lexicon & Details:' : 'অভিধান ও শাব্দিক বিশদ:'));
     modalBody.innerHTML = `
       <div class="root-modal-box">
-        <div class="root-modal-ar">${root.root_ar}</div>
+        <div class="root-modal-ar">${escapeHtml(root.root_ar)}</div>
         <div style="display:flex; justify-content:space-between; align-items:center;">
-          <strong style="font-size:16px; color:var(--text-main);">${rName}</strong>
-          <span class="root-badge" style="font-size:12px; padding:4px 10px;">${toLocalizedNum(root.occurrences, lang)} ${t('occurrences')}</span>
+          <strong style="font-size:16px; color:var(--text-main);">${escapeHtml(rName)}</strong>
+          <span class="root-badge" style="font-size:12px; padding:4px 10px;">${toLocalizedNum(root.occurrences, lang)} ${escapeHtml(t('occurrences'))}</span>
         </div>
         <div style="background:var(--translit-bg); padding:10px 12px; border-radius:8px; border-left:3px solid var(--primary-gold);">
-          <div style="font-weight:700; font-size:12px; color:var(--primary-gold); margin-bottom:4px;">${t('meaning')}:</div>
-          <div style="font-size:13.5px; line-height:1.6;">${rMeaning || ''}</div>
+          <div style="font-weight:700; font-size:12px; color:var(--primary-gold); margin-bottom:4px;">${escapeHtml(t('meaning'))}:</div>
+          <div style="font-size:13.5px; line-height:1.6;">${escapeHtml(rMeaning || '')}</div>
         </div>
         ${derivatives.length > 0 ? `
           <div>
-            <div style="font-weight:700; font-size:12px; color:var(--primary-gold); margin-bottom:6px;">${t('derivatives')}:</div>
-            <div>${derivatives.map(d => `<span class="root-derivative-tag">${d}</span>`).join(' ')}</div>
+            <div style="font-weight:700; font-size:12px; color:var(--primary-gold); margin-bottom:6px;">${escapeHtml(t('derivatives'))}:</div>
+            <div>${derivatives.map(d => `<span class="root-derivative-tag">${escapeHtml(d)}</span>`).join(' ')}</div>
           </div>
         ` : ''}
-        ${rDetails ? `
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <button class="surah-action-pill active" onclick="findRootMatchingVerses(${root.id})">🔍 ${escapeHtml(t('viewMatchingVerses'))}</button>
+          ${rawDetails && (lang === 'bn' || lang === 'ur') ? `
+            <button class="ayat-btn" onclick="toggleRootLexicalDetails(${root.id})">${escapeHtml(showFullDetails ? t('hideLexicalNote') : t('showLexicalNote'))}</button>
+          ` : ''}
+        </div>
+        <div id="rootMatchesContainer"></div>
+        ${showFullDetails ? `
           <div style="background:var(--card-bg); border:1px solid var(--card-border); padding:10px 12px; border-radius:8px;">
             <div style="font-weight:700; font-size:11.5px; color:var(--text-muted); margin-bottom:4px;">${lexHeading}</div>
-            <div style="font-size:12.5px; line-height:1.65; white-space:pre-line;">${rDetails}</div>
+            <div style="font-size:12.5px; line-height:1.65; white-space:pre-line;">${escapeHtml(rawDetails)}</div>
           </div>
         ` : ''}
       </div>
@@ -1675,51 +2090,55 @@ function renderSidebarAbout() {
     </div>
   `;
 
-  container.innerHTML = projectCardHtml + State.about.map(a => {
-    let aTitle = a.title_bn;
-    let aAuthor = a.author_bn;
-    let aContent = a.content_bn;
+  const quickNavHtml = `
+    <div class="chip-row" style="margin-bottom:12px;">
+      <button class="filter-chip" onclick="renderKhatamAndDuaView()">🕌 ${escapeHtml(t('khatamTitle'))}</button>
+      <button class="filter-chip" onclick="renderGuidesView('sajdah')">🙇 ${escapeHtml(t('tabSajdah').replace(/\s*\(.*?\)/, ''))}</button>
+      <button class="filter-chip" onclick="renderGuidesView('tajweed')">🎨 ${escapeHtml(t('waqfTajweedTitle'))}</button>
+      <button class="filter-chip" onclick="renderGuidesView('online')">📚 ${escapeHtml(t('onlineTafsirsTitle'))}</button>
+      <button class="filter-chip" onclick="renderGuidesView('articles')">📖 ${escapeHtml(t('researchArticlesTitle'))}</button>
+    </div>
+  `;
 
-    if (lang === 'ur') {
-      aTitle = a.title_ur || a.title_bn;
-      aAuthor = a.author_ur || a.author_bn;
-      aContent = a.content_ur || a.content_bn;
-    } else if (lang === 'en') {
-      aTitle = a.title_en || a.title_bn;
-      aAuthor = a.author_en || a.author_bn;
-      aContent = a.content_en || a.content_bn;
-    } else if (lang === 'hi') {
-      aTitle = a.title_hi || a.title_bn;
-      aAuthor = a.author_hi || a.author_bn;
-      aContent = a.content_hi || a.content_bn;
-    }
-
+  container.innerHTML = quickNavHtml + projectCardHtml + State.about.map(a => {
+    const aTitle = getFieldByLang(a, 'title', lang);
+    const aAuthor = getFieldByLang(a, 'author', lang);
+    const aContent = getFieldByLang(a, 'content', lang);
+    const aMeth = getFieldByLang(a, 'methodology', lang);
     const authorLabel = lang === 'ur' ? 'مصنف / محقق' : (lang === 'hi' ? 'लेखक / शोधकर्ता' : (lang === 'en' ? 'Author / Scholar' : 'লেখক / সংকলক'));
 
     return `
       <div class="ayat-card" style="margin-bottom:14px; padding:14px;">
-        <h4 style="color:var(--primary-gold); margin-bottom:6px; font-size:15px;">${aTitle}</h4>
-        <div style="font-size:11px; color:var(--text-muted); margin-bottom:10px;">${authorLabel}: ${aAuthor}</div>
-        <div style="line-height:1.75; font-size:13px; white-space:pre-line;">${aContent}</div>
+        <h4 style="color:var(--primary-gold); margin-bottom:6px; font-size:15px;">${escapeHtml(aTitle)}</h4>
+        ${aAuthor ? `<div style="font-size:11px; color:var(--text-muted); margin-bottom:10px;">${authorLabel}: ${escapeHtml(aAuthor)}</div>` : ''}
+        <div style="line-height:1.75; font-size:13px; white-space:pre-line;">${escapeHtml(aContent)}</div>
+        ${aMeth ? `<div style="margin-top:8px; padding:8px; background:var(--translit-bg); border-left:3px solid var(--primary-gold); font-size:12px; white-space:pre-line;">${escapeHtml(aMeth)}</div>` : ''}
+        ${a.references_list ? `<div style="margin-top:6px; font-size:11px; color:var(--text-muted);">📚 ${escapeHtml(a.references_list)}</div>` : ''}
       </div>
     `;
   }).join('');
 }
 
-// Load Surah Data
+// Load Surah Data (Uses Shared Cache + Persists Last Read)
 async function loadSurah(suraIndex, callback, targetAya = null) {
   try {
-    const res = await fetch(`./data/surah/${suraIndex}.json`);
-    State.currentSurah = await res.json();
+    State.currentSurah = await fetchSurahCached(suraIndex);
+    if (!callback) {
+      State.viewMode = 'reader';
+      const btnM = document.getElementById('btnMushaf');
+      if (btnM) btnM.classList.remove('active');
+    }
+    State.activePaneView = State.viewMode === 'mushaf' ? 'mushaf' : 'reader';
+    if (State.viewMode !== 'mushaf') {
+      LastReadManager.saveReader(suraIndex, targetAya || 1);
+    }
 
     // On Mobile: Switch to Reader Pane and Show Back Button
     if (window.innerWidth < 1024) {
       document.body.classList.add('mobile-reader-active');
       const btnBack = document.getElementById('btnMobileBack');
       if (btnBack) btnBack.style.display = 'flex';
-      const name = State.activeLang === 'ur' ? State.currentSurah.sura.name_ur :
-        (State.activeLang === 'hi' ? (State.currentSurah.sura.name_hi || State.currentSurah.sura.name_en) :
-        (State.activeLang === 'en' ? State.currentSurah.sura.name_en : State.currentSurah.sura.name_bn));
+      const name = getFieldByLang(State.currentSurah.sura, 'name', State.activeLang);
       document.getElementById('topHeaderTitle').textContent = `${toLocalizedNum(suraIndex, State.activeLang)}. ${name}`;
       document.getElementById('topHeaderSubtitle').textContent = State.currentSurah.sura.name_ar;
 
@@ -1733,16 +2152,13 @@ async function loadSurah(suraIndex, callback, targetAya = null) {
     const currentItem = document.getElementById(`sidebar-surah-${suraIndex}`);
     if (currentItem) currentItem.classList.add('active');
 
-    if (State.viewMode === 'mushaf') {
-      renderMushafView();
+    if (callback) {
+      callback();
     } else {
       renderReaderView();
     }
 
-    // Dynamic SEO & AI Search Metadata Updater
     updateDynamicSEO(suraIndex, targetAya);
-
-    if (callback) callback();
 
     if (targetAya) {
       setTimeout(() => {
@@ -1864,9 +2280,18 @@ function renderReaderView() {
   const copyLabel = t('copy');
   const shaanLabel = t('shaanNuzul');
 
-  const bismillahHtml = sura.sura_index !== 9 && sura.sura_index !== 1
-    ? `<div class="reader-bismillah" style="text-align:center; margin-bottom:20px;">بِسْمِ اللّٰهِ الرَّحْمٰنِ الرَّحِیْمِ</div>`
-    : '';
+  const bismTafsir = State.currentSurah.bismillah_tafsir;
+  const bismillahHtml = sura.sura_index === 9
+    ? ''
+    : (sura.sura_index === 1 && bismTafsir
+      ? `
+        <button class="reader-bismillah-btn" onclick="toggleTafsir(0)">بِسْمِ اللّٰهِ الرَّحْمٰنِ الرَّحِیْمِ</button>
+        <div class="tafsir-box" id="tafsir-0" style="margin-bottom:18px;">
+          <div class="tafsir-header"><span>${escapeHtml(t('bismillahTafsirTitle'))}</span></div>
+          <div class="tafsir-body-container">${formatTafsirText(getFieldByLang(bismTafsir, 'tf', lang), lang)}</div>
+        </div>
+      `
+      : `<div class="reader-bismillah" style="text-align:center; margin-bottom:20px;">بِسْمِ اللّٰهِ الرَّحْمٰنِ الرَّحِیْمِ</div>`);
 
   let html = `
     <div class="surah-header-card">
@@ -1907,22 +2332,18 @@ function renderReaderView() {
   html += verses.map(v => {
     const isPlaying = State.isPlaying && State.playingSura === sura.sura_index && State.playingAya === v.aya;
     const arabicText = applyTajweed(v.ar);
-    const sajdahBadge = v.is_sajdah ? `<span class="ayat-badge" style="background:#E91E63; color:#fff; border:none;">${t('sajdahWord')}</span>` : '';
+    const sajdahBadge = (v.is_sajdah || v.is_sajda_hanafi) ? `<span class="ayat-badge" style="background:#E91E63; color:#fff; border:none;">${t('sajdahWord')}</span>` : '';
+    const rukuBadge = v.ruku_ayat_no > 0 ? `<span class="ayat-badge">ع ${toLocalizedNum(v.ruku_surah || 1, lang)}</span>` : '';
+    const hasBookmark = typeof BookmarkManager !== 'undefined' && Boolean(BookmarkManager.find(sura.sura_index, v.aya));
 
-    // Pronunciation / Transliteration
+    // Pronunciation / Transliteration (Includes Hindi trnl_hi!)
     let translitHtml = '';
     if (State.settings.showTranslit !== false) {
       let translitText = '';
       const translitBadge = t('pronunciation');
-      if (lang === 'bn') {
-        translitText = v.trnl_bn || '';
-      } else if (lang === 'en') {
-        translitText = v.trnl_en || v.trnl_bn || '';
-      } else if (lang === 'ur') {
-        translitText = v.trnl_en || v.trnl_bn || '';
-      } else if (lang === 'hi') {
-        translitText = v.trnl_bn || v.trnl_en || '';
-      }
+      if (lang === 'bn') translitText = v.trnl_bn || '';
+      else if (lang === 'hi') translitText = v.trnl_hi || v.trnl_bn || v.trnl_en || '';
+      else translitText = v.trnl_en || v.trnl_bn || '';
       if (translitText) {
         translitHtml = `
           <div class="ayat-translit">
@@ -1972,11 +2393,14 @@ function renderReaderView() {
         <div class="ayat-top-bar">
           <div style="display:flex; align-items:center; gap:8px;">
             <span class="ayat-badge">${toLocalizedNum(sura.sura_index, lang)}:${toLocalizedNum(v.aya, lang)}</span>
+            ${rukuBadge}
             ${sajdahBadge}
           </div>
           <div class="ayat-actions">
             <button class="ayat-btn" onclick="playSingleAya(${sura.sura_index}, ${v.aya})">${ICONS.speaker} ${reciteLabel}</button>
             <button class="ayat-btn" onclick="toggleTafsir(${v.aya})">${ICONS.book} ${tafsirLabel}</button>
+            <button class="ayat-btn" onclick="openShareCardFromVerse(${sura.sura_index}, ${v.aya})" title="${escapeHtml(t('cardLabel'))}">🖼️ ${escapeHtml(t('cardLabel'))}</button>
+            <button class="ayat-btn ${hasBookmark ? 'active' : ''}" onclick="openBookmarkNoteModal(${sura.sura_index}, ${v.aya}, '${escapeHtml(surahTitle).replace(/'/g, '')}')" title="${escapeHtml(t('noteLabel'))}">${hasBookmark ? '★' : '☆'} ${escapeHtml(t('noteLabel'))}</button>
             <button class="ayat-btn" onclick="copyAyatText(${sura.sura_index}, ${v.aya})">${ICONS.copy} ${copyLabel}</button>
           </div>
         </div>
@@ -2007,64 +2431,23 @@ function renderReaderView() {
   container.innerHTML = html;
 }
 
-// Render Mushaf View (Continuous Arabic text)
+// Open Visual Share Card for a specific verse in current surah
+function openShareCardFromVerse(suraIndex, ayaIndex) {
+  if (!State.currentSurah) return;
+  const v = (State.currentSurah.verses || []).find(item => item.aya === ayaIndex);
+  if (!v) return;
+  openShareCardModal(
+    suraIndex,
+    ayaIndex,
+    getFieldByLang(State.currentSurah.sura, 'name', State.activeLang),
+    v.ar,
+    getFieldByLang(v, 'tr', State.activeLang)
+  );
+}
+
+// Render Mushaf View (Delegates to ruled 15/16-Line/Madinah/Flowing + Hifz engine)
 function renderMushafView() {
-  const { sura, verses } = State.currentSurah;
-  const container = document.getElementById('readerContent');
-  const lang = State.activeLang;
-
-  const bismillahHtml = sura.sura_index !== 9 && sura.sura_index !== 1
-    ? `<div class="reader-bismillah" style="text-align:center; margin-bottom:20px;">بِسْمِ اللّٰهِ الرَّحْمٰنِ الرَّحِیْمِ</div>`
-    : '';
-
-  let textHtml = verses.map(v => {
-    const arText = applyTajweed(v.ar);
-    return `${arText} <span class="mushaf-aya-end" id="mushaf-aya-${v.aya}" onclick="playSingleAya(${sura.sura_index}, ${v.aya})">${toLocalizedNum(v.aya, lang)}</span> `;
-  }).join('');
-
-  const surahName = lang === 'ur' ? sura.name_ur : (lang === 'en' ? sura.name_en : (lang === 'hi' ? sura.name_hi : sura.name_bn));
-  const isMakki = (sura.type_en || '').toLowerCase().includes('mecc') || (sura.type_bn || '').includes('মাক্কী');
-  const emblemImg = isMakki ? 'icons/ic_mecca.webp' : 'icons/ic_medina.webp';
-  const typeName = lang === 'ur' ? sura.type_ur : (lang === 'en' ? sura.type_en : (lang === 'hi' ? sura.type_hi : sura.type_bn));
-
-  container.innerHTML = `
-    <div class="surah-header-card">
-      <div class="surah-header-info">
-        <div class="reader-title-ar">${sura.name_ar}</div>
-        <div class="reader-title-local">${surahName} (${t('mushafMode')})</div>
-        <div class="reader-meta">
-          <span class="type-pill ${isMakki ? 'makki-pill' : 'madani-pill'}">
-            <img src="${emblemImg}" alt="" class="list-type-icon">
-            <span>${typeName}</span>
-          </span>
-          <span>•</span>
-          <span>${toLocalizedNum(sura.total_ayats, lang)} ${t('aya')}</span>
-          <span>•</span>
-          <span>${toLocalizedNum(sura.total_rukus, lang)} ${t('ruku')}</span>
-        </div>
-        <div class="surah-quick-actions">
-          <button class="surah-action-pill" onclick="playSurahAudio(${sura.sura_index}, ${sura.total_ayats})">
-            ${ICONS.speaker} <span>${lang === 'ur' ? 'مکمل تلاوت' : (lang === 'en' ? 'Full Recitation' : (lang === 'hi' ? 'पूर्ण तिलावत' : 'পূর্ণ তিলাওয়াত'))}</span>
-          </button>
-          <button class="surah-action-pill active" onclick="toggleMushafMode()">
-            <svg class="ui-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 1 3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>
-            <span>${lang === 'ur' ? 'آیت بہ آیت ترجمہ' : (lang === 'en' ? 'Verse-by-Verse' : (lang === 'hi' ? 'आयत-दर-आयत अनुवाद' : 'আয়াতভিত্তিক অনুবাদ'))}</span>
-          </button>
-          <button class="surah-action-pill ${State.tajweedEnabled ? 'active' : ''}" onclick="toggleTajweed()">
-            <svg class="ui-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/></svg>
-            <span>${t('tajweed')}</span>
-          </button>
-        </div>
-      </div>
-      <div class="surah-header-artwork">
-        <img src="${emblemImg}" alt="" class="surah-artwork-img">
-      </div>
-    </div>
-    <div class="mushaf-container">
-      ${bismillahHtml}
-      ${textHtml}
-    </div>
-  `;
+  openMushafPage(State.settings.mushafLayout || '15line', State.settings.mushafPage || 2);
 }
 
 // Toggle Tafsir Box
@@ -2091,7 +2474,7 @@ function copyAyatText(suraIndex, aya) {
     if (lang === 'bn' && v.trnl_bn) parts.push(`উচ্চারণ: ${v.trnl_bn}`);
     else if (lang === 'en' && (v.trnl_en || v.trnl_bn)) parts.push(`Pronunciation: ${v.trnl_en || v.trnl_bn}`);
     else if (lang === 'ur' && (v.trnl_en || v.trnl_bn)) parts.push(`تلفظ: ${v.trnl_en || v.trnl_bn}`);
-    else if (lang === 'hi' && (v.trnl_bn || v.trnl_en)) parts.push(`उच्चारण: ${v.trnl_bn || v.trnl_en}`);
+    else if (lang === 'hi' && (v.trnl_hi || v.trnl_bn || v.trnl_en)) parts.push(`उच्चारण: ${v.trnl_hi || v.trnl_bn || v.trnl_en}`);
   }
 
   // Active translation
@@ -2147,7 +2530,7 @@ function copyFullTafsir(suraIndex, aya) {
     if (lang === 'bn' && v.trnl_bn) parts.push(`উচ্চারণ: ${v.trnl_bn}`);
     else if (lang === 'en' && (v.trnl_en || v.trnl_bn)) parts.push(`Pronunciation: ${v.trnl_en || v.trnl_bn}`);
     else if (lang === 'ur' && (v.trnl_en || v.trnl_bn)) parts.push(`تلفظ: ${v.trnl_en || v.trnl_bn}`);
-    else if (lang === 'hi' && (v.trnl_bn || v.trnl_en)) parts.push(`उच्चारण: ${v.trnl_bn || v.trnl_en}`);
+    else if (lang === 'hi' && (v.trnl_hi || v.trnl_bn || v.trnl_en)) parts.push(`उच्चारण: ${v.trnl_hi || v.trnl_bn || v.trnl_en}`);
   }
 
   // Active translation
@@ -2167,10 +2550,19 @@ function copyFullTafsir(suraIndex, aya) {
   navigator.clipboard.writeText(text).then(() => showToast(t('toastTafsirCopied')));
 }
 
-// Audio Engine (Alafasy 128kbps)
+// Audio Engine (4 Reciters + Speed 0.75x-1.5x + Repeat 1x/3x/5x/Loop)
 function setupAudioListeners() {
   State.audio.addEventListener('ended', () => {
-    if (State.playingAya < State.currentSurah.verses.length) {
+    State.repeatCounter = (State.repeatCounter || 0) + 1;
+    if (State.repeatTarget === -1 || State.repeatCounter < State.repeatTarget) {
+      State.audio.currentTime = 0;
+      State.audio.playbackRate = State.playbackSpeed;
+      State.audio.play();
+      return;
+    }
+    State.repeatCounter = 0;
+    const total = State.currentSurah ? State.currentSurah.verses.length : (State.suras.find(s => s.sura_index === State.playingSura)?.total_ayats || 0);
+    if (State.playingAya < total) {
       playSingleAya(State.playingSura, State.playingAya + 1);
     } else {
       stopAudio();
@@ -2185,15 +2577,20 @@ function setupAudioListeners() {
 }
 
 function playSingleAya(sura, aya) {
+  if (State.playingSura !== sura || State.playingAya !== aya) {
+    State.repeatCounter = 0;
+  }
   State.playingSura = sura;
   State.playingAya = aya;
   State.isPlaying = true;
 
   const suraPad = String(sura).padStart(3, '0');
   const ayaPad = String(aya).padStart(3, '0');
-  const audioUrl = `https://everyayah.com/data/Alafasy_128kbps/${suraPad}${ayaPad}.mp3`;
+  const reciterPath = State.selectedReciter || 'Abdul_Basit_Murattal_192kbps';
+  const audioUrl = `https://everyayah.com/data/${reciterPath}/${suraPad}${ayaPad}.mp3`;
 
   State.audio.src = audioUrl;
+  State.audio.playbackRate = State.playbackSpeed || 1;
   State.audio.play();
 
   updateAudioBar();
@@ -2250,15 +2647,16 @@ function updateAudioBar() {
   const sura = State.suras.find(s => s.sura_index === State.playingSura);
   const suraName = sura ? (State.activeLang === 'ur' ? sura.name_ur : (State.activeLang === 'en' ? sura.name_en : (State.activeLang === 'hi' ? sura.name_hi : sura.name_bn))) : '';
 
-  const reciterName = State.activeLang === 'ur' ? 'قاری مشاری راشد' : (State.activeLang === 'hi' ? 'क़ारी मिशारी राशिद' : (State.activeLang === 'en' ? 'Qari Mishary Rashid' : 'কারী মিশারি রাশিদ'));
+  const recObj = typeof KI_RECITERS !== 'undefined' ? KI_RECITERS.find(r => r.id === State.selectedReciter) : null;
+  const reciterName = recObj ? (recObj[State.activeLang] || recObj.en) : 'Abdul Basit';
   document.getElementById('audioTitle').textContent = suraName;
-  document.getElementById('audioMeta').textContent = `${t('aya')}: ${toLocalizedNum(State.playingAya, State.activeLang)} (${reciterName})`;
+  document.getElementById('audioMeta').textContent = `${t('aya')}: ${toLocalizedNum(State.playingAya, State.activeLang)} • ${reciterName}`;
 
   const playPauseBtn = document.getElementById('btnPlayPause');
   playPauseBtn.innerHTML = State.isPlaying ? ICONS.pause : ICONS.play;
 }
 
-// Global Search Modal Handlers
+// Global Search Modal Handlers (Quick Jump + Scoped ALL / AYAT / SURAH / ROOT)
 function openSearch() {
   document.getElementById('modalSearch').classList.add('open');
   document.getElementById('searchInput').focus();
@@ -2270,37 +2668,115 @@ function closeSearch() {
   document.getElementById('searchResults').innerHTML = '';
 }
 
-function handleGlobalSearch(e) {
-  const q = e.target.value.trim().toLowerCase();
+async function handleGlobalSearch(e) {
+  const rawQuery = (e.target.value || '').trim();
+  const q = rawQuery.toLowerCase();
   const resultsContainer = document.getElementById('searchResults');
   if (!q) {
     resultsContainer.innerHTML = '';
     return;
   }
 
-  const matches = State.suras.filter(s =>
-    String(s.sura_index).includes(q) ||
-    (s.name_bn && s.name_bn.toLowerCase().includes(q)) ||
-    (s.name_ur && s.name_ur.includes(q)) ||
-    (s.name_en && s.name_en.toLowerCase().includes(q)) ||
-    (s.name_hi && s.name_hi.toLowerCase().includes(q)) ||
-    (s.name_ar && s.name_ar.includes(q))
-  );
+  const lang = State.activeLang;
+  const scope = State.searchScope || 'ALL';
+  let sectionsHtml = '';
 
-  resultsContainer.innerHTML = matches.map(s => {
-    const sName = State.activeLang === 'ur' ? s.name_ur : (State.activeLang === 'en' ? s.name_en : (State.activeLang === 'hi' ? s.name_hi : s.name_bn));
-    const sType = State.activeLang === 'ur' ? s.type_ur : (State.activeLang === 'en' ? s.type_en : (State.activeLang === 'hi' ? s.type_hi : s.type_bn));
+  // 1. Quick Ayah Coordinate / Surah Jump (e.g. ২:২৫৫, Yasin 36)
+  if (scope === 'ALL' || scope === 'SURAH') {
+    const jump = typeof parseQuickJump === 'function' ? parseQuickJump(rawQuery, State.suras) : null;
+    if (jump) {
+      const sObj = State.suras.find(s => s.sura_index === jump.suraIndex);
+      const sName = sObj ? getFieldByLang(sObj, 'name', lang) : `Surah ${jump.suraIndex}`;
+      sectionsHtml += `
+        <div class="search-item" style="border-color:var(--primary-gold); background:var(--gold-tint);" onclick="loadSurah(${jump.suraIndex}, null, ${jump.ayaIndex}); closeSearch();">
+          <div>
+            <strong style="color:var(--primary-gold);">⚡ Quick Jump: ${escapeHtml(sName)} (${toLocalizedNum(jump.suraIndex, lang)}:${toLocalizedNum(jump.ayaIndex, lang)})</strong>
+          </div>
+        </div>
+      `;
+    }
+  }
 
-    return `
+  // 2. Surahs Filter
+  if (scope === 'ALL' || scope === 'SURAH') {
+    const matches = State.suras.filter(s =>
+      String(s.sura_index).includes(normalizeDigitsToAscii(q)) ||
+      (s.name_bn && s.name_bn.toLowerCase().includes(q)) ||
+      (s.name_ur && s.name_ur.includes(q)) ||
+      (s.name_en && s.name_en.toLowerCase().includes(q)) ||
+      (s.name_hi && s.name_hi.toLowerCase().includes(q)) ||
+      (s.name_ar && s.name_ar.includes(q))
+    ).slice(0, 12);
+
+    sectionsHtml += matches.map(s => `
       <div class="search-item" onclick="loadSurah(${s.sura_index}); closeSearch();">
         <div>
-          <strong style="color:var(--primary-gold);">${toLocalizedNum(s.sura_index, State.activeLang)}. ${sName}</strong>
-          <div style="font-size:12px; color:var(--text-muted);">${sType} • ${toLocalizedNum(s.total_ayats, State.activeLang)} ${t('aya')}</div>
+          <strong style="color:var(--primary-gold);">${toLocalizedNum(s.sura_index, lang)}. ${escapeHtml(getFieldByLang(s, 'name', lang))}</strong>
+          <div style="font-size:12px; color:var(--text-muted);">${escapeHtml(getFieldByLang(s, 'type', lang))} • ${toLocalizedNum(s.total_ayats, lang)} ${escapeHtml(t('aya'))}</div>
         </div>
-        <div style="font-family:var(--font-arabic); font-size:18px; color:var(--primary-gold);">${s.name_ar}</div>
+        <div style="font-family:var(--font-arabic); font-size:18px; color:var(--primary-gold);">${escapeHtml(s.name_ar)}</div>
       </div>
-    `;
-  }).join('');
+    `).join('');
+  }
+
+  // 3. Roots Filter
+  if (scope === 'ALL' || scope === 'ROOT') {
+    const rMatches = State.roots.filter(r =>
+      (r.root_ar && r.root_ar.includes(rawQuery)) ||
+      (r.root_bn && r.root_bn.toLowerCase().includes(q)) ||
+      (r.root_en && r.root_en.toLowerCase().includes(q)) ||
+      (r.meaning_bn && r.meaning_bn.toLowerCase().includes(q)) ||
+      (r.meaning_ur && r.meaning_ur.includes(rawQuery)) ||
+      (r.meaning_hi && r.meaning_hi.includes(rawQuery)) ||
+      (r.meaning_en && r.meaning_en.toLowerCase().includes(q))
+    ).slice(0, 10);
+
+    sectionsHtml += rMatches.map(r => `
+      <div class="search-item" onclick="closeSearch(); openRootModal(${r.id});">
+        <div>
+          <strong style="color:var(--primary-gold);">${escapeHtml(r.root_ar)} — ${escapeHtml(getFieldByLang(r, 'root', lang))}</strong>
+          <div style="font-size:12px; color:var(--text-muted);">${escapeHtml(getFieldByLang(r, 'meaning', lang))}</div>
+        </div>
+        <span class="root-badge">${toLocalizedNum(r.occurrences, lang)}</span>
+      </div>
+    `).join('');
+  }
+
+  resultsContainer.innerHTML = sectionsHtml;
+
+  // 4. Full-Text Verse Search (Arabic Normalized & 4 Translations via lazy search_index.json)
+  if ((scope === 'ALL' || scope === 'AYAT') && rawQuery.length >= 2) {
+    try {
+      const idxData = await fetchSearchIndex();
+      if (document.getElementById('searchInput').value.trim().toLowerCase() !== q) return;
+      const qAr = normalizeArabicForSearch(rawQuery);
+      const qIndic = normalizeIndicForSearch(rawQuery);
+      const vMatches = [];
+      for (let i = 0; i < idxData.length && vMatches.length < 30; i++) {
+        const row = idxData[i];
+        if (
+          (qAr && normalizeArabicForSearch(row[2]).includes(qAr)) ||
+          normalizeIndicForSearch(row[3]).includes(qIndic) ||
+          String(row[4]).includes(rawQuery) ||
+          String(row[5]).toLowerCase().includes(q) ||
+          normalizeIndicForSearch(row[6]).includes(qIndic)
+        ) {
+          vMatches.push(row);
+        }
+      }
+      const langCol = lang === 'ur' ? 4 : (lang === 'en' ? 5 : (lang === 'hi' ? 6 : 3));
+      resultsContainer.innerHTML = sectionsHtml + vMatches.map(row => `
+        <div class="search-item" onclick="loadSurah(${row[0]}, null, ${row[1]}); closeSearch();">
+          <div style="flex:1;">
+            <strong style="color:var(--primary-gold);">${toLocalizedNum(row[0], lang)}:${toLocalizedNum(row[1], lang)}</strong>
+            <div style="font-size:12.5px; color:var(--text-main); margin-top:3px;">${escapeHtml(String(row[langCol] || row[3]).slice(0, 140))}</div>
+          </div>
+        </div>
+      `).join('');
+    } catch (err) {
+      console.error('Search index error:', err);
+    }
+  }
 }
 
 // Launch Application
